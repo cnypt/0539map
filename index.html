@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>临沂市乡镇边界地图</title>
+    <style>
+        #map {
+            width: 100%;
+            height: 1200px;
+        }
+        #search-container {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 1000;
+            background-color: white;
+            padding: 10px;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+        #search-input {
+            width: 200px;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 3px;
+            font-size: 14px;
+        }
+        #search-result {
+            margin-top: 5px;
+            padding: 5px;
+            font-size: 12px;
+            color: #666;
+            max-width: 300px;
+        }
+        .tdt-label {
+            background-color: transparent !important;
+            background-image: none !important;
+            border: none !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+            box-sizing: border-box !important;
+        }
+        .tdt-label::before,
+        .tdt-label::after {
+            content: none !important;
+        }
+    </style>
+    <script type="text/javascript"
+            src="http://api.tianditu.gov.cn/api?v=4.0&tk=d517ef6e28c507e7b4d5a3f185a36087"></script>
+</head>
+<body>
+<div id="search-container">
+    <input type="text" id="search-input" placeholder="输入乡镇名称按回车搜索">
+    <div id="search-result"></div>
+</div>
+<div id="map"></div>
+<script src="data.js"></script>
+<script>
+    var map;
+    var vectorLayer;
+
+    window.onload = function () {
+        // 初始化天地图
+        map = new T.Map('map');
+        map.centerAndZoom(new T.LngLat(118.35, 35.07), 10); // 设置地图中心点为临沂市中心，缩放级别为10
+
+        // 直接使用已加载的数据
+        addFeaturesToMap(map, townData);
+
+        // 绑定搜索输入框事件
+        document.getElementById('search-input').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                searchTown(this.value);
+            }
+        });
+    };
+
+    function addFeaturesToMap(map, geojsonData) {
+        // 使用T.GeoJSON加载GeoJSON数据
+        vectorLayer = new T.GeoJSON();
+        vectorLayer.addData(geojsonData);
+
+        // 添加矢量图层到地图
+        map.addLayer(vectorLayer);
+
+        // 添加乡镇文本标签
+        geojsonData.features.forEach(feature => {
+            if (feature.geometry.type === 'Polygon') {
+                handlePolygon(feature, map);
+            } else if (feature.geometry.type === 'MultiPolygon') {
+                feature.geometry.coordinates.forEach(polygonCoordinates => {
+                    handlePolygon({...feature, geometry: {type: 'Polygon', coordinates: polygonCoordinates}}, map);
+                });
+            }
+        });
+    }
+
+    function searchTown(townName) {
+        var resultDiv = document.getElementById('search-result');
+
+        if (!townName.trim()) {
+            resultDiv.textContent = '请输入乡镇名称';
+            resultDiv.style.color = '#ff0000';
+            return;
+        }
+
+        // 在 townData 中模糊搜索匹配的乡镇
+        var matchedTowns = [];
+        townData.features.forEach(function(feature) {
+            if (feature.properties.town.indexOf(townName) !== -1) {
+                matchedTowns.push(feature);
+            }
+        });
+
+        if (matchedTowns.length > 0) {
+            var center = getLabelPosition(matchedTowns[0].geometry.coordinates);
+            map.panTo(center, 11); // 平移到第一个匹配的乡镇并设置缩放级别为11
+            var message = '已定位：' + matchedTowns[0].properties.town;
+            if (matchedTowns.length > 1) {
+                message += '，共匹配到 ' + matchedTowns.length + ' 个乡镇';
+            }
+            resultDiv.textContent = message;
+            resultDiv.style.color = '#009900';
+        } else {
+            resultDiv.textContent = '未找到包含 "' + townName + '" 的乡镇';
+            resultDiv.style.color = '#ff0000';
+        }
+    }
+
+    function handlePolygon(feature, map) {
+        var labelPoint = getLabelPosition(feature.geometry.coordinates);
+        var label = new T.Label({
+            text: feature.properties.town,
+            position: labelPoint,
+            offset: new T.Point(-30, 0)
+        });
+        map.addOverLay(label);
+
+        // 通过 DOM 操作修改样式
+        var labelEl = label.getElement();
+        labelEl.style.backgroundColor = 'transparent';
+        labelEl.style.backgroundImage = 'none';
+        labelEl.style.border = 'none';
+        labelEl.style.boxShadow = 'none';
+        labelEl.style.padding = '0';
+        labelEl.style.color = '#ff0000';
+        labelEl.style.outline = 'none';
+    }
+
+    function getLabelPosition(coordinates) {
+        var points = coordinates[0]; // 取第一个环（外轮廓）
+        var sumX = points.reduce((acc, p) => acc + p[0], 0);
+        var sumY = points.reduce((acc, p) => acc + p[1], 0);
+        var centerX = sumX / points.length;
+        var centerY = sumY / points.length;
+        return new T.LngLat(centerX, centerY);
+    }
+</script>
+</body>
+</html>
